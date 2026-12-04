@@ -44,13 +44,15 @@ requires forward-models of the observations.
 At the core of such models are typically cosmological simulators that produce
 snapshot (coeval, comoving) periodic cubes of a given observable quantity.
 However, observations form a *lightcone* in which each successive line-of-sight slice
-traces both distance and cosmic time. `cosmotile` implements a simple algorithm to
+traces both distance and cosmic time. This impacts the line-of-sight structure and must
+be included in forward-models for accurate interpretation [@Datta2012].
+`cosmotile` implements a simple algorithm to
 convert a series of evolving coeval periodic snapshots, in the form of regular grids,
 into a past lightcone of arbitrary angular shape.
-It is extremely general, and can act as a post-processor for any simulation code
-that produces grid-based outputs (and is already incorporated into recent versions of
+It is simulation-agnostic, able to post-process outputs from any grid-based simulation
+code (and is already incorporated into recent versions of
 `21cmFAST` [@Mesinger2011; @Murray2020; @Davies2025]). Furthermore, it includes an
-optional auto-differentiable JAX backend so that the conversion to observational
+optional auto-differentiable JAX API so that the conversion to observational
 coordinates can sit inside gradient-dependent inference pipelines, and benefit from easy
 GPU acceleration.
 
@@ -60,14 +62,16 @@ A summary list of features of `cosmotile` is as follows:
   than relying on specific file formats).
 * Highly efficient interpolation from the 3D boxes to the 2D shells.
 * Support for efficient lightconing over multiple fields with the same geometry.
-* Both CPU and GPU backends (via `scipy`, `numba` and `jax`).
+* Both CPU and GPU APIs (via `scipy`, `numba` and `jax`).
 * Auto-differentiation through `jax`.
 * Support for creating lightcones of vector quantities, including projection of the
   vector onto the radial coordinate (e.g. creating a line-of-sight velocity field
-  from an input 3D velocity field)
+  from an input 3D velocity field).
 * Functions for perturbing lightcone shells due to redshift-space distortions.
 * Rigorous tests and benchmarks, including a `theory` module that helps in predicting
-  the statistics of the shell from those of the 3D inputs.
+  the statistics of the shell from those of the 3D inputs. High-level tests include
+  obtaining expected angular power spectra on the shell (as well as expected
+  correlations between sightline-pairs on the shell), given input 3D power spectra.
 
 
 # Statement of need
@@ -89,14 +93,16 @@ These often come with limitations; for example the built-in lightcone routine of
 Beyond this, the code to perform the lightcone conversion in these cases is typically
 entangled with the simulation machinery itself and not easily reusable.
 Secondly, the essential algorithm behind `cosmotile` has been implemented previously,
-but on an ad-hoc basis in support of particular research goals (e.g. [@AstroUtils3;
-@Kittiwisit2018]) and with insufficient attention to software best practices like
-modularity, testing, documentation, packaging and efficiency.
+but on an ad-hoc basis in support of particular research goals [e.g., @AstroUtils3;
+@Kittiwisit2018] rather than as reusable, packaged, tested tools.
 Thirdly (and somewhat adjacently), there exist packages that directly generate
-statistical simulations on a lightcone (e.g. CoLoRe [@Ramirez-Perez2022]).
+statistical simulations on a lightcone [e.g. `CoLoRe`, @Ramirez-Perez2022].
 These do not support conversion of outputs of existing (coeval) simulators.
+Fourthly, tools for generating lightcones from gridded simulations under a *flat-sky
+approximation* are often embedded in larger simulation frameworks or toolsets
+[e.g. `tools21cm`, @giri2020tools21cm].
 Finally, there are lightcone generators that support *discrete* particle simulations
-(e.g. `LightGen` [@Shreeram2025]), rather than the grid-based fields that `cosmotile`
+[e.g. `LightGen`, @Shreeram2025], rather than the grid-based fields that `cosmotile`
 tackles.
 
 With several semi-numerical simulators available in the space of 21cm cosmology and
@@ -105,11 +111,13 @@ efficiently converting these simulations into observational coordinates is clear
 Adding to this value, `cosmotile` ships with a large test suite that ensures that
 angular power spectra on the lightcone are reproduced given known 3D Gaussian random
 fields.
-Beyond this, `cosmotile` comes with two interchangeable backends: a `numpy/numba` backend that operates on the CPU, and a JAX backend that can be used either on the CPU
+Beyond this, `cosmotile` comes with two interchangeable APIs: a `numpy`
+interface that operates on the CPU, and a JAX interface that can be used either on the CPU
 or GPU and is auto-differentiable.
 With this, differentiable simulators (e.g. simulators written in JAX, or 3D field
-emulators) can be combined with `cosmotile` to produce fully differentiable observational forward models.
-To our knowledge, this is the first package to offer this functionality.
+emulators) can be combined with `cosmotile` to produce fully differentiable
+observational forward models. To our knowledge, this is the first package to offer this
+functionality.
 
 # Method
 
@@ -166,10 +174,7 @@ analytically expected angular power spectrum within this range of validity (see 
 Separately, the tiling geometry is checked against analytic sample positions to machine
 precision, the redshift-space distortions against the closed-form continuity solution
 above (with the error falling as the inverse of the line-of-sight refinement factor),
-and the NumPy and JAX backends against each other. The JAX backend computes the B-spline
-pre-filter as an FFT deconvolution rather than by `scipy`'s recursive filter; under the
-periodic boundary conditions `cosmotile` uses these are the same operator, and they
-agree to a relative $7\times 10^{-15}$ at double precision.
+and the NumPy and JAX APIs against each other.
 
 ![Comparison of a 3D periodic Gaussian Random Field with band-limited power-law power
 spectrum (spectral index -2) sampled onto a HEALPix shell against the theoretical
@@ -188,10 +193,10 @@ This is a gather operation: a weighted sum of $(p+1)^3$ cells per output sample,
 $p$ is the B-spline order. A modest lightcone of 50 HEALPix shells with `NSIDE=128`
 requires about 10 million such samples (without sub-sampling), which at third order is
 some 600 million multiply-adds.
-In `cosmotile` there are three separate backends to perform this gather operation: a
-base `scipy` [@Virtanen2020] implementation, an optimized `numba` [@Lam2015] path which
-is used by default on the CPU, and a JAX [@Jax2018] implementation that may be
-used on the CPU or GPU.
+In `cosmotile` there are three separate kernels to perform this gather operation: under
+the `numpy` API one can choose a base `scipy` [@Virtanen2020] kernel or an
+optimized `numba` [@Lam2015] kernel, which is used by default on the CPU. The JAX
+[@Jax2018] API implements its own kernel that may be used on the CPU or GPU.
 
 Figure 2 shows the measured throughput (in Mpix/s, where the pixel count is dependent
 only on the *output* size), as timed on a mid-grade laptop with power-limited GPU
