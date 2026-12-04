@@ -47,7 +47,7 @@ def save(fig, name: str, raster: bool = False, **kwargs) -> None:
 
 
 def figure_validity_window() -> None:
-    """C_l of a tiled shell against theory, marking where each limit bites."""
+    """C_l of a tiled shell against theory, marking each limit/transition."""
     ncell, kcut, nside, lmax = 128, np.pi / 4, 128, 260
     radius = 200.0
     pk = band_limited_powerlaw(-2.0, kcut)
@@ -57,14 +57,19 @@ def figure_validity_window() -> None:
     window = interpolation_window(kvec) ** 2
     nonzero = kmag > 0
 
-    measured = np.zeros(lmax + 1)
-    nseed = 4
+    nseed = 32
+    spectra = np.empty((nseed, lmax + 1))
     for seed in range(nseed):
         box = gaussian_box(ncell, pk, seed)
         shell = next(
             cmt.make_healpix_lightcone_slice(nside=nside, coevals=box, distance_to_shell=radius)
         )
-        measured += hp.anafast(shell, lmax=lmax) / nseed
+        spectra[seed] = hp.anafast(shell, lmax=lmax)
+    measured = spectra.mean(axis=0)
+    # The 16th-84th percentile range of single realisations: the sample variance of one
+    # shell. Percentiles rather than mean +/- std, because a single C_l is skewed
+    # (chi-squared with 2l+1 degrees of freedom), and the top panel is logarithmic.
+    band = np.percentile(spectra, [16, 84], axis=0)
 
     discrete = discrete_angular_power(
         kmag[nonzero].ravel(),
@@ -79,60 +84,96 @@ def figure_validity_window() -> None:
     ell_cut = kcut * radius
     ell_nyq = np.pi * radius
 
-    fig, (top, bot) = plt.subplots(
-        2, 1, figsize=(6.4, 5.4), sharex=True, height_ratios=[2.2, 1], layout="constrained"
-    )
-
-    good = ells >= 2
-    top.loglog(ells[good], measured[good], lw=1.2, label="tiled shell (mean of 4 boxes)")
-    top.loglog(ells[good], discrete[good], lw=1.2, ls="--", label=r"box modes, $\sum_k$")
-    top.loglog(ells[good], continuum[good], lw=1.2, ls=":", label=r"infinite box, $\int dk$")
-    top.set_ylabel(r"$C_\ell$")
-    top.set_ylim(1e-11, None)
-    top.legend(frameon=False, fontsize=8)
-
     def logbin(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Bin the last axis of ``values`` in log-spaced, (2l+1)-weighted bins.
+
+        Bins stop at ``ell_cut``: beyond it the theory has no power, so a ratio to it
+        is meaningless and runs to ~1e60, which some PDF and SVG viewers fail to draw.
+        """
         edges = np.unique(np.round(np.geomspace(2, lmax, 26)).astype(int))
+        edges = edges[edges <= ell_cut]
         centres = np.sqrt(edges[:-1] * edges[1:])
         weights = 2 * ells + 1.0
         binned = [
-            np.sum(weights[lo:hi] * values[lo:hi]) / np.sum(weights[lo:hi])
+            np.sum(weights[lo:hi] * values[..., lo:hi], axis=-1) / np.sum(weights[lo:hi])
             for lo, hi in pairwise(edges)
         ]
-        return centres, np.array(binned)
+        return centres, np.stack(binned, axis=-1)
 
-    for reference, label, style in (
-        (discrete, r"vs box modes, $\sum_k$", {"ls": "--", "color": "C1"}),
-        (continuum, r"vs infinite box, $\int dk$", {"ls": ":", "color": "C2"}),
-    ):
-        ratio = np.divide(
-            measured, reference, out=np.full_like(measured, np.nan), where=reference > 0
+    # The docs version also shows the discrete box-mode prediction; the paper version
+    # leaves it out, as there is no room to introduce it there.
+    for name, show_box_modes in (("validity_window", True), ("validity_window_paper", False)):
+        references = [(continuum, r"infinite box, $\int dk$", {"ls": ":", "color": "C2"})]
+        if show_box_modes:
+            references.insert(0, (discrete, r"box modes, $\sum_k$", {"ls": "--", "color": "C1"}))
+
+        fig, (top, bot) = plt.subplots(
+            2, 1, figsize=(6.4, 5.4), sharex=True, height_ratios=[2.2, 1], layout="constrained"
         )
-        centres, binned = logbin(ratio)
-        bot.semilogx(centres, binned, lw=1.3, label=label, **style)
 
-    bot.axhline(1.0, color="k", lw=0.6)
-    bot.set_ylim(0, 1.6)
-    bot.set_ylabel("measured / theory")
-    bot.set_xlabel(r"multipole $\ell$")
-    bot.legend(frameon=False, fontsize=8, loc="lower right")
+        good = ells >= 2
+        top.fill_between(
+            ells[good],
+            band[0][good],
+            band[1][good],
+            color="C0",
+            alpha=0.25,
+            lw=0,
+        )
+        top.loglog(
+            ells[good],
+            measured[good],
+            lw=1.2,
+            color="C0",
+            label=rf"tiled shell (mean and 68% range of {nseed} boxes)",
+        )
+        for reference, label, style in references:
+            top.loglog(ells[good], reference[good], lw=1.2, label=label, **style)
+        top.set_ylabel(r"$C_\ell$")
+        top.set_ylim(1e-11, None)
+        # Sit the legend in the empty white region, clear of both vertical lines.
+        top.legend(frameon=False, fontsize=8, loc="lower left", bbox_to_anchor=(0.36, 0.02))
 
-    for axis in (top, bot):
-        axis.axvspan(1, ell_box, color="0.88", zorder=0)
-        axis.axvspan(ell_cut, lmax, color="0.88", zorder=0)
-        axis.axvline(ell_box, color="C3", lw=0.8)
-        axis.axvline(ell_cut, color="C3", lw=0.8)
-        axis.set_xlim(2, lmax)
-    top.text(ell_box * 1.1, 3e-4, r"$\ell=2\pi r/L$", color="C3", fontsize=8)
-    top.text(ell_cut * 0.36, 3e-4, r"$\ell=k_{\rm cut}r$", color="C3", fontsize=8)
-    top.set_title(
-        rf"$N={ncell}$, $r/L={radius / ncell:.2f}$, "
-        rf"Nyquist at $\ell={ell_nyq:.0f}$",
-        fontsize=9,
-    )
+        # Same colours and styles as the top panel, so no second legend is needed. The
+        # band is the 16th-84th percentile range of a single realisation's binned ratio.
+        for reference, _, style in references:
+            usable = reference > 0
+            ratios = np.divide(spectra, reference, out=np.full_like(spectra, np.nan), where=usable)
+            centres, binned = logbin(ratios)
+            mean_ratio = binned.mean(axis=0)
+            ratio_band = np.percentile(binned, [16, 84], axis=0)
+            bot.fill_between(
+                centres,
+                ratio_band[0],
+                ratio_band[1],
+                color=style["color"],
+                alpha=0.2,
+                lw=0,
+            )
+            bot.semilogx(centres, mean_ratio, lw=1.3, **style)
 
-    save(fig, "validity_window")
-    plt.close(fig)
+        bot.axhline(1.0, color="k", lw=0.6)
+        bot.set_ylim(0, 1.6)
+        bot.set_ylabel("measured / theory")
+        bot.set_xlabel(r"multipole $\ell$")
+
+        for axis in (top, bot):
+            axis.axvspan(1, ell_box, color="0.88", zorder=0)
+            axis.axvspan(ell_cut, lmax, color="0.88", zorder=0)
+            axis.axvline(ell_box, color="C3", lw=0.8)
+            axis.axvline(ell_cut, color="C3", lw=0.8)
+            axis.set_xlim(2, lmax)
+        label_style = {"color": "C3", "fontsize": 8, "rotation": 90, "va": "top"}
+        top.text(ell_box * 1.04, 0.3, r"$\ell=2\pi r/L$", ha="left", **label_style)
+        top.text(ell_cut * 0.96, 0.3, r"$\ell=k_{\rm cut}r$", ha="right", **label_style)
+        top.set_title(
+            rf"$N={ncell}$, $r/L={radius / ncell:.2f}$, "
+            rf"Nyquist at $\ell={ell_nyq:.0f}$",
+            fontsize=9,
+        )
+
+        save(fig, name)
+        plt.close(fig)
 
 
 def figure_interpolation_order() -> None:

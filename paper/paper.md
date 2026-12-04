@@ -181,10 +181,11 @@ and the NumPy and JAX APIs against each other.
 ![Comparison of a 3D periodic Gaussian Random Field with band-limited power-law power
 spectrum (spectral index -2) sampled onto a HEALPix shell against the theoretical
 prediction of the angular power spectrum in the thin-shell
-limit. Within the window of validity, the `cosmotile` conversion matches the prediction
+limit. The solid line is the mean of 32 realisations and the shaded bands span the
+16th to 84th percentiles of single realisations. Within the window of validity, the `cosmotile` conversion matches the prediction
 very well. At larger scales the input box does not contain the required
 modes, so power is missing; at smaller scales the true signal has fallen away and the
-measurement flattens onto an aliasing floor.](../docs/figures/validity_window.pdf)
+measurement flattens onto an aliasing floor.](../docs/figures/validity_window_paper.pdf)
 
 
 # Performance
