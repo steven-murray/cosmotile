@@ -24,7 +24,7 @@ authors:
 affiliations:
   - name: Stellenbosch University, Stellenbosch, South Africa
     index: 1
-  - name: Google
+  - name: University of Nevada, Las Vegas, Nevada, USA
     index: 2
   - name: CSIRO, Space and Astronomy, Perth, Australia
     index: 3
@@ -76,7 +76,7 @@ A summary list of features of `cosmotile` is as follows:
 for pipeline validation and inference in cosmology: the conversion of coeval grid-based
 simulations at a series of cosmic times (redshifts) into a continuous observable
 lightcone. It was originally developed in the context of 21cm cosmology, in which
-simulators (e.g. `21cmFAST`; `SimFast21` @Santos2010; `zreion`, @Battaglia2013)
+simulators such as `21cmFAST`, `SimFast21` [@Santos2010], and `zreion` [@Battaglia2013]
 typically produce 3D fields of various quantities like the 21cm brightness temperature
 and neutral hydrogen fraction. Nevertheless, the interface of `cosmotile` is rather
 generic, and can work just as well to produce any curved-sky observable out of a
