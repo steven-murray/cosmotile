@@ -122,14 +122,16 @@ functionality.
 # Method
 
 The basic methodology of `cosmotile` is to utilise the periodic nature of the input
-coeval simulations, tiling them in 3D such that they cover a requested 2D spherical
+coeval simulation, tiling it in 3D such that it covers a requested 2D spherical
 shell, and then interpolating the 3D coordinates onto the requested angular coordinates
-on the shell (see Fig. A1 from [@Kittiwisit2018]).
+on the shell [see Fig. A1 from @Kittiwisit2018].
 That is, for each requested sky direction $\hat{n}$ and shell radius $r$, we
 compute a coordinate $\mathbf{x} = \mathbf{x}_0 + r \mathbf{R}\hat{n}\ ({\rm mod} L)$,
 where $\mathbf{x}_0$ and $\mathbf{R}$ are an arbitrary origin and rotation matrix chosen
-once for all coordinates, and $L$ is the length of the periodic input boxes.
+once for all coordinates, and $L$ is the length of the periodic input box.
 The field at $\mathbf{x}$ is computed via B-spline interpolation from the input.
+Note that `cosmotile` does *not* perform time evolution: to compute shells at multiple
+redshifts, multiple input coeval simulations must be provided.
 
 By default, the outputs are *samples* of the field at the spherical coordinates
 $(\hat{n}, r)$ requested. These coordinates can be arbitrary and need not be regular.
