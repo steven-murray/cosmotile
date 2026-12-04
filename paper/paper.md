@@ -195,7 +195,7 @@ the output coordinates $\mathbf{x}$.
 This is a gather operation: a weighted sum of $(p+1)^3$ cells per output sample, where
 $p$ is the B-spline order. A modest lightcone of 50 HEALPix shells with `NSIDE=128`
 requires about 10 million such samples (without sub-sampling), which at third order is
-some 600 million multiply-adds.
+some 600 million multiply-adds (between 0.03-3 seconds of walltime depending on API/kernel, specified below).
 In `cosmotile` there are three separate kernels to perform this gather operation: under
 the `numpy` API one can choose a base `scipy` [@Virtanen2020] kernel or an
 optimized `numba` [@Lam2015] kernel, which is used by default on the CPU. The JAX
@@ -220,5 +220,6 @@ output size.](../docs/figures/throughput_scaling.pdf)
 
 SGM has received funding from the European Union’s Horizon 2020 research and innovation
 programme under the Marie Skłodowska-Curie grant agreement No 101067043.
+PLP has received funding through NSF award No. 2206602.
 
 # References
