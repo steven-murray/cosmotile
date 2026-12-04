@@ -189,6 +189,15 @@ higher on GPU than the default `numba` CPU algorithm by a factor of about 10. Th
 remains essentially constant with increasing input and
 output size.](../docs/figures/throughput_scaling.pdf)
 
+# Research Impact Statement
+
+This project is used by the widely-used `21cmFAST` simulator, as of v4.
+That code has in turn been cited 41 times in one year. It is difficult to say how
+many of those references were specifically using the *angular* lightcones that
+`cosmotile` enables, though it is known that at least one has [@Guo2026].
+It is our hope that, due to its ability to be injected within the simulation loop,
+`cosmotile` can be a useful resource for all grid-based simulators in the future.
+
 # AI Usage Disclosure
 
 Claude Code was used heavily in the upgrade of this code from v0.2.0 to v0.3.0, of which
