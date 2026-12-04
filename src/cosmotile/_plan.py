@@ -23,9 +23,6 @@ class PrefilteredCoeval:
     a NumPy array, a JAX array or anything else, and so a static type checker can see
     it.
 
-    The tag is what tells :func:`~cosmotile.make_lightcone_slice` to skip the filter it
-    would otherwise apply, and what lets it reject a box filtered for the wrong order.
-
     Deliberately not an array: it supports neither arithmetic nor indexing, because the
     pre-filter of a slice is not the slice of the pre-filter and the pre-filter of twice
     a box is not twice the pre-filter. Both would be silently wrong, so both are a loud

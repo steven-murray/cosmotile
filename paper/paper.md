@@ -86,6 +86,8 @@ and neutral hydrogen fraction. Nevertheless, the interface of `cosmotile` is rat
 generic, and can work just as well to produce any curved-sky observable out of a
 periodic box (e.g. tSZ/kSZ maps, arbitrary line-intensity maps or weak-lensing shells).
 
+# State of the Field
+
 Related packages tend to fall into one of a few categories.
 Firstly, simulation codes often include a bespoke lightcone-maker.
 These often come with limitations; for example the built-in lightcone routine of
@@ -95,7 +97,7 @@ entangled with the simulation machinery itself and not easily reusable.
 Secondly, the essential algorithm behind `cosmotile` has been implemented previously,
 but on an ad-hoc basis in support of particular research goals [e.g., @AstroUtils3;
 @Kittiwisit2018] rather than as reusable, packaged, tested tools.
-Thirdly (and somewhat adjacently), there exist packages that directly generate
+Thirdly, there exist packages that directly generate
 statistical simulations on a lightcone [e.g. `CoLoRe`, @Ramirez-Perez2022].
 These do not support conversion of outputs of existing (coeval) simulators.
 Fourthly, tools for generating lightcones from gridded simulations under a *flat-sky
@@ -108,85 +110,57 @@ tackles.
 With several semi-numerical simulators available in the space of 21cm cosmology and
 line intensity mapping, all of which have similar output data structures (a series of regular 3D grids over redshift), the utility of a standalone package dedicated to
 efficiently converting these simulations into observational coordinates is clear.
-Adding to this value, `cosmotile` ships with a large test suite that ensures that
-angular power spectra on the lightcone are reproduced given known 3D Gaussian random
-fields.
-Beyond this, `cosmotile` comes with two interchangeable APIs: a `numpy`
-interface that operates on the CPU, and a JAX interface that can be used either on the CPU
-or GPU and is auto-differentiable.
-With this, differentiable simulators (e.g. simulators written in JAX, or 3D field
-emulators) can be combined with `cosmotile` to produce fully differentiable
-observational forward models. To our knowledge, this is the first package to offer this
-functionality.
+None of the above existing categories lends itself to iterative contribution towards
+this goal (either they are misaligned, dormant, or large compmlex projects with other
+primary goals), which motivated building `cosmotile` from scratch.
 
-# Method
+
+# Software Design
 
 The basic methodology of `cosmotile` is to utilise the periodic nature of the input
 coeval simulation, tiling it in 3D such that it covers a requested 2D spherical
 shell, and then interpolating the 3D coordinates onto the requested angular coordinates
 on the shell [see Fig. A1 from @Kittiwisit2018].
-That is, for each requested sky direction $\hat{n}$ and shell radius $r$, we
-compute a coordinate $\mathbf{x} = \mathbf{x}_0 + r \mathbf{R}\hat{n}\ ({\rm mod} L)$,
-where $\mathbf{x}_0$ and $\mathbf{R}$ are an arbitrary origin and rotation matrix chosen
-once for all coordinates, and $L$ is the length of the periodic input box.
-The field at $\mathbf{x}$ is computed via B-spline interpolation from the input.
-Note that `cosmotile` does *not* perform time evolution: to compute shells at multiple
-redshifts, multiple input coeval simulations must be provided.
 
-By default, the outputs are *samples* of the field at the spherical coordinates
-$(\hat{n}, r)$ requested. These coordinates can be arbitrary and need not be regular.
-Such a sample inherits whatever smoothing the input already carries: a simulation
-voxel almost always holds the mean of the field over it, and that cell window
-propagates to the output. It is not, however, an average over the output pixel, and
-the distinction matters in interpreting the result, since the pixel window should not
-be divided out of the angular power spectrum of a sampled map.
-For convenience, `cosmotile` also provides a function
-that generates the samples on a HEALPix grid [@Gorski2005].
-In this case, the regularity allows for sub-sampling the HEALPix pixels, so that the
-result approaches a true pixelisation of the sky at the requested `NSIDE`, whose pixel
-window then does apply.
+Our goal is for `cosmotile` to be a focused, fast utility that can easily be applied
+across existing grid-based simulations, in support of virtually any observable. This motivated a few architectural decisions.
 
-In either case (unstructured coordinates or HEALPix) a radial width can be specified for
-the shell such that if the input simulation has a finer resolution than the shell width,
-the shell value will be the integrated field within the shell (accounting for the $r^2$
-Jacobian of the integration).
+Firstly, the inputs and outputs are simply `numpy` arrays. The inputs are 3D arrays:
+no filetypes or metadata required. All grid-based simulations can be expressed in this
+way. The output "observables" are requested at an unstructured set of angular coordinates. No special format is assumed [e.g. `HEALPix`, @Gorski2005] because any such format is representable as unstructured coordinates.
 
-Once a lightcone has been built, `cosmotile` can additionally apply redshift-space
-distortions to it. This is a one-dimensional continuity problem: for a line-of-sight
-displacement $u(r)$, a parcel at comoving distance $r$ is observed at $s = r - u(r)$,
-so that $\rho_s(s) = \rho_r(r)/[1 - u'(r)]$. Rather than evaluate this directly,
-`cosmotile` refines the line-of-sight grid, displaces it, and integrates the displaced
-grid over the radial extent of each output slice, so that mass is conserved by
-construction and a zero displacement is an exact round trip. The mapping holds up to
-shell crossing ($u' \geq 1$), beyond which the flow multi-streams and the continuity
-solution no longer exists.
+Secondly, given that a typical use case would be to perform the box-to-shell
+transformation that `cosmotile` provides *many* times in a given application,
+potentially within some larger application-specific loop, we allow for the creation
+of pre-processed *interpolators* which can be re-used dynamically. This pattern is
+implemented in `21cmFAST v4` [@Davies2025].
 
-Since the input simulation is tiled across the sky, the output may contain repeated
-copies of the structures in the simulation. Conversely, while the output may be of any
-resolution, the input box defines the smallest valid scales. In general, the output
-is valid for
-$$
-  2\pi r/L \lesssim \ell \lesssim \pi r/\Delta,
-$$
-where $\Delta = L/N$ is the linear size of each voxel in the input simulation.
+Thirdly, to leverage the rapid growth of GPU acceleration without losing the simplicity
+of the API design, we implement two interchangeable APIs: one based on `numpy`
+(utlising `scipy` and optionally `numba` in its kernels) and another based on `JAX`
+[@Jax2018], which can be used either on the CPU or GPU and is auto-differentiable.
+With this, differentiable simulators (e.g. simulators written in JAX, or 3D field
+emulators) can be combined with `cosmotile` to produce fully differentiable
+observational forward models. To our knowledge, this is the first package to offer this
+functionality.
 
-Unit tests within `cosmotile` verify that a periodic 3D Gaussian random field
-(produced with `powerbox` [@Murray2018]) sampled onto a HEALPix shell produces the
-analytically expected angular power spectrum within this range of validity (see Figure 1).
-Separately, the tiling geometry is checked against analytic sample positions to machine
-precision, the redshift-space distortions against the closed-form continuity solution
-above (with the error falling as the inverse of the line-of-sight refinement factor),
-and the NumPy and JAX APIs against each other.
+Fourthly, we are careful, and flexible, about window functions: for example whether the inputs or outputs are interpreted as samples at their locations, or averages over regions.
+We provide convenience sub-sampling methods to help tailor the outputs towards
+specific kinds of observables, and also a convenience method that generates outputs
+on a HEALPix grid [@Gorski2005].
+
+
+Finally, `cosmotile` is tested against analytic predictions. For example, we ensure
+that angular power spectra on the lightcone shell are reproduced given known 3D Gaussian random fields [produced with `powerbox` @Murray2018], within a well-defined range of validity (see Figure 1).
 
 ![Comparison of a 3D periodic Gaussian Random Field with band-limited power-law power
-spectrum (spectral index -2) sampled onto a HEALPix shell against the theoretical
+spectrum sampled onto a HEALPix shell against the theoretical
 prediction of the angular power spectrum in the thin-shell
 limit. The solid line is the mean of 32 realisations and the shaded bands span the
-16th to 84th percentiles of single realisations. Within the window of validity, the `cosmotile` conversion matches the prediction
+16th to 84th percentiles of realisations. Within the window of validity, the `cosmotile` conversion matches the prediction
 very well. At larger scales the input box does not contain the required
 modes, so power is missing; at smaller scales the true signal has fallen away and the
 measurement flattens onto an aliasing floor.](../docs/figures/validity_window_paper.pdf)
-
 
 # Performance
 
@@ -215,6 +189,19 @@ higher on GPU than the default `numba` CPU algorithm by a factor of about 10. Th
 remains essentially constant with increasing input and
 output size.](../docs/figures/throughput_scaling.pdf)
 
+# AI Usage Disclosure
+
+Claude Code was used heavily in the upgrade of this code from v0.2.0 to v0.3.0, of which
+the primary features are the `JAX` API and the extended analytical tests. These
+analytical tests serve as the main way that correctness of the AI-generated content was
+verified (along with human review). As AI was brought to this project after it was
+already somewhat mature, an existing suite of tests also guardrailed these features.
+The *quality* of the code generation was overseen by the authors.
+Claude Code also updated much of the existing documentation, including adding the
+performance documentation. The results therein are backed by scripts included in the
+repo for reproducibility.
+Claude was also used to setup the structure of this paper and offer bullet-point ideas for content (frankly, most of which were ignored).
+Final content is almost entirely the authors' own, and *entirely* the authors' responsibility.
 
 # Acknowledgements
 
