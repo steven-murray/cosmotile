@@ -33,7 +33,8 @@ HEALPix grid. In words:
 :alt: Angular power spectrum of a tiled shell compared with theory
 
 The angular power spectrum of a shell tiled from a $128^3$ box at $r/L = 1.56$, averaged
-over four realisations. The white region is the window of validity. Inside it the
+over 32 realisations; the shaded bands span the 16th to 84th percentiles of single
+realisations (their sample variance). The white region is the window of validity. Inside it the
 measurement tracks the discrete box-mode prediction to a few percent. To the left, the
 infinite-box prediction (dotted) runs above both: that gap is power the box does not
 contain. To the right, the true signal has fallen away but the measurement flattens onto
